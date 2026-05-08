@@ -4,12 +4,13 @@ const COHORT = ""; // Make sure to change this!
 const API = BASE + COHORT;
 
 // === State ===
-let parties = [];
-let selectedParty;
-let rsvps = [];
-let guests = [];
+let parties = []; // party events
+let selectedParty; // Allows you to select which party on the screen
+let rsvps = []; //List of individuals who RSVPed
+let guests = []; // guest list?
 
 /** Updates state with all parties from the API */
+//Allows you to access all of the partys
 async function getParties() {
   try {
     const response = await fetch(API + "/events");
@@ -22,6 +23,7 @@ async function getParties() {
 }
 
 /** Updates state with a single party from the API */
+// Not 100% sure, but I think this allows you to get the ID for the party to see the descriptions below
 async function getParty(id) {
   try {
     const response = await fetch(API + "/events/" + id);
@@ -34,6 +36,7 @@ async function getParty(id) {
 }
 
 /** Updates state with all RSVPs from the API */
+// Give you list below party of who has RSVPed for the party (list of names)
 async function getRsvps() {
   try {
     const response = await fetch(API + "/rsvps");
@@ -46,6 +49,7 @@ async function getRsvps() {
 }
 
 /** Updates state with all guests from the API */
+// guests in the list of RSVPs i believe
 async function getGuests() {
   try {
     const response = await fetch(API + "/guests");
@@ -57,9 +61,41 @@ async function getGuests() {
   }
 }
 
+/** Creates a party via the API */
+// allows you to create your own party (GOlf Party) and input it into the Upcoming party tab
+async function addParty(party) {
+  try {
+    await fetch(API + "/events", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(party),
+    });
+    await getParties();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+/** Deletes the party with the given ID via the API */
+// Allows you to "delete party" under the party details to remove it from the party list
+async function deleteParty(id) {
+  try {
+    await fetch(API + "/events/" + id, {
+      method: "DELETE",
+    });
+    selectedParty = undefined;
+    await getParties();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
 // === Components ===
 
 /** Party name that shows more details about the party when clicked */
+// allows you to click on the party, then scroll to the bottom and see all of the details regarding the partys Date, Location, and details. It also shows the RSVP list for parties already created (not custom ones I do not believe, i couldnt add any)
 function PartyListItem(party) {
   const $li = document.createElement("li");
 
@@ -75,6 +111,7 @@ function PartyListItem(party) {
 }
 
 /** A list of names of all parties */
+// List form of all of the parties that are in the planer
 function PartyList() {
   const $ul = document.createElement("ul");
   $ul.classList.add("parties");
@@ -86,6 +123,7 @@ function PartyList() {
 }
 
 /** Detailed information about the selected party */
+//Allows you to select a party and see all of the details
 function SelectedParty() {
   if (!selectedParty) {
     const $p = document.createElement("p");
@@ -102,22 +140,28 @@ function SelectedParty() {
     <address>${selectedParty.location}</address>
     <p>${selectedParty.description}</p>
     <GuestList></GuestList>
+    <button>Delete party</button>
   `;
   $party.querySelector("GuestList").replaceWith(GuestList());
+
+  const $delete = $party.querySelector("button");
+  $delete.addEventListener("click", () => deleteParty(selectedParty.id));
 
   return $party;
 }
 
 /** List of guests attending the selected party */
+// Guest list, only shows for the five original parties, unable to add a guest list to "added" parties from user
 function GuestList() {
   const $ul = document.createElement("ul");
   const guestsAtParty = guests.filter((guest) =>
     rsvps.find(
-      (rsvp) => rsvp.guestId === guest.id && rsvp.eventId === selectedParty.id
-    )
+      (rsvp) => rsvp.guestId === guest.id && rsvp.eventId === selectedParty.id,
+    ),
   );
 
   // Simple components can also be created anonymously:
+  // not sure what this one means, but my guess would be to add more components to the information regarding the party
   const $guests = guestsAtParty.map((guest) => {
     const $guest = document.createElement("li");
     $guest.textContent = guest.name;
@@ -128,7 +172,46 @@ function GuestList() {
   return $ul;
 }
 
+/** Form that allows users to input information about a new party */
+// Dropdown below "Add a New Party" section that allows you to input items like Name, Description, Date and Location. Then allows you to "add party"
+function NewPartyForm() {
+  const $form = document.createElement("form");
+  $form.innerHTML = `
+    <label>
+      Name
+      <input name="name" required />
+    </label>
+    <label>
+      Description
+      <input name="description" required />
+    </label>
+    <label>
+      Date
+      <input name="date" type="date" required />
+    </label>
+    <label>
+      Location
+      <input name="location" required />
+    </label>
+    <button>Add party</button>
+  `;
+  $form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const data = new FormData($form);
+    const date = new Date(data.get("date")).toISOString();
+    addParty({
+      name: data.get("name"),
+      description: data.get("description"),
+      date,
+      location: data.get("location"),
+    });
+  });
+
+  return $form;
+}
+
 // === Render ===
+// I believe this allows the system to add the new party or "render" it into the list
 function render() {
   const $app = document.querySelector("#app");
   $app.innerHTML = `
@@ -137,6 +220,8 @@ function render() {
       <section>
         <h2>Upcoming Parties</h2>
         <PartyList></PartyList>
+        <h3>Add a new party</h3>
+        <NewPartyForm></NewPartyForm>
       </section>
       <section id="selected">
         <h2>Party Details</h2>
@@ -146,9 +231,10 @@ function render() {
   `;
 
   $app.querySelector("PartyList").replaceWith(PartyList());
+  $app.querySelector("NewPartyForm").replaceWith(NewPartyForm());
   $app.querySelector("SelectedParty").replaceWith(SelectedParty());
 }
-
+// syncs the new information or taken away information to the preview page.
 async function init() {
   await getParties();
   await getRsvps();
